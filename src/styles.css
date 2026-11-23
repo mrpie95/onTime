@@ -272,3 +272,5 @@ button:disabled { opacity: .5; cursor: default; }
 .stat.range .big .arrow { font-size: 22px; color: var(--muted); }
 .stat.range .s b { color: var(--text); }
 .stat.main strong { font-size: 34px; }
+/* world time profile toolbar: reuses .toolbar/.tb-* above */
+.card.toolbar .tb-save input { min-width: 0; }

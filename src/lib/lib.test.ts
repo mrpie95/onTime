@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { buildSlots, diffMinutes, offsetMinutes, runsOf, zonedToInstant } from './tz'
+import {
+  BUILTIN_PROFILES, DEFAULT_PROFILE_STORE, DEFAULT_WINDOWS, deleteProfile, findProfile, isModified,
+  makeProfile, normalizeWindows, updateProfile, WORK_LABELS, type TzProfileStore,
+} from './tzProfiles'
 import { plan, fmtMin, parseTime, elapsedStats, fmtCountdown, type WorkdayParams } from './workday'
 
 const base: WorkdayParams = {
@@ -107,5 +111,37 @@ describe('workday plan', () => {
   it('parses times', () => {
     expect(parseTime('09:30')).toBe(570)
     expect(parseTime('25:00')).toBeNull()
+  })
+})
+
+describe('world time profiles', () => {
+  it('ships work day and out of hours built-ins', () => {
+    expect(BUILTIN_PROFILES.map((p) => p.name)).toEqual(['Work day', 'Out of hours'])
+    expect(BUILTIN_PROFILES[0].win).toEqual(DEFAULT_WINDOWS)
+    expect(BUILTIN_PROFILES[1].win).toEqual({ workStart: 18, workEnd: 21.5, okStart: 8, okEnd: 22.5 })
+  })
+  it('merges legacy partial windows with defaults', () => {
+    expect(normalizeWindows({ workStart: 10 })).toEqual({ ...DEFAULT_WINDOWS, workStart: 10 })
+    expect(normalizeWindows(null)).toEqual(DEFAULT_WINDOWS)
+  })
+  it('detects modification; built-ins ignore zones', () => {
+    const work = BUILTIN_PROFILES[0]
+    expect(isModified(work, DEFAULT_WINDOWS, ['A'])).toBe(false)
+    expect(isModified(work, { ...DEFAULT_WINDOWS, okEnd: 23 }, ['A'])).toBe(true)
+    const mine = makeProfile('x', ' Mine ', DEFAULT_WINDOWS, ['A', 'B'], WORK_LABELS)
+    expect(mine.name).toBe('Mine')
+    expect(isModified(mine, DEFAULT_WINDOWS, ['A', 'B'])).toBe(false)
+    expect(isModified(mine, DEFAULT_WINDOWS, ['B', 'A'])).toBe(true)
+  })
+  it('updates and deletes custom profiles only', () => {
+    const mine = makeProfile('x', 'Mine', DEFAULT_WINDOWS, ['A'], WORK_LABELS)
+    let st: TzProfileStore = { ...DEFAULT_PROFILE_STORE, profiles: [mine], activeId: 'x' }
+    st = updateProfile(st, 'x', { ...DEFAULT_WINDOWS, workStart: 8 }, ['A', 'B'])
+    expect(findProfile(st, 'x')?.win.workStart).toBe(8)
+    expect(updateProfile(st, 'builtin-work', DEFAULT_WINDOWS, [])).toBe(st)
+    expect(deleteProfile(st, 'builtin-work')).toBe(st)
+    const after = deleteProfile(st, 'x')
+    expect(after.profiles).toHaveLength(0)
+    expect(after.activeId).toBeNull()
   })
 })
