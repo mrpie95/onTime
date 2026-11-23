@@ -75,6 +75,8 @@ export default function Workday({ h12 }: { h12: boolean }) {
   const [store, setStore] = useStored<ProfileStore>('workday-profiles', { profiles: [], activeId: null })
   const [locked, setLocked] = useStored<boolean>('workday-locked', false)
   const [newName, setNewName] = useState('')
+  const [col, setCol] = useStored<{ lunch: boolean; breaks: boolean }>('workday-collapsed', { lunch: false, breaks: false })
+  const toggleCol = (k: 'lunch' | 'breaks') => setCol({ ...col, [k]: !col[k] })
   const active = store.profiles.find((x) => x.id === store.activeId)
   const dirty = !!active && JSON.stringify(active.params) !== JSON.stringify(p)
 
@@ -206,198 +208,6 @@ export default function Workday({ h12 }: { h12: boolean }) {
         )}
       </section>
 
-      {!locked && (
-      <section className="groups">
-        <fieldset className="group">
-          <legend>1 · Workday</legend>
-          <p className="desc">When you start (or finish) and how many hours you’re paid for.</p>
-          <div className="field">
-            <label>Plan around</label>
-            <div className="seg">
-              <button aria-pressed={p.mode === 'start'} onClick={() => set('mode', 'start')}>
-                My start time
-              </button>
-              <button aria-pressed={p.mode === 'end'} onClick={() => set('mode', 'end')}>
-                My finish time
-              </button>
-            </div>
-          </div>
-          <div className="field">
-            <label>{p.mode === 'start' ? 'Start time' : 'Finish time'}</label>
-            {p.mode === 'start' ? (
-              <TimePicker value={p.startMin} h12={h12} onChange={(m) => set('startMin', m)} />
-            ) : (
-              <TimePicker value={p.endMin} h12={h12} onChange={(m) => set('endMin', m)} />
-            )}
-            <small>{p.mode === 'start' ? 'The finish time is worked out for you.' : 'The start time is worked out for you.'}</small>
-          </div>
-          <div className="field">
-            <label>Paid working hours</label>
-            <div className="unit">
-              <NumField min={0} max={24} step={0.25} value={p.workHours} onValue={(n) => set('workHours', n)} />
-              <span>hours</span>
-            </div>
-            <small>Unpaid lunch/breaks are added on top.</small>
-          </div>
-        </fieldset>
-
-        <fieldset className="group">
-          <legend>2 · Lunch</legend>
-          <p className="desc">One longer break at a fixed time of day.</p>
-          <div className="field">
-            <label>Starts at</label>
-            <TimePicker value={p.lunchStartMin} h12={h12} onChange={(m) => set('lunchStartMin', m)} />
-          </div>
-          <div className="field">
-            <label>Length</label>
-            <div className="unit">
-              <NumField min={0} step={5} value={p.lunchMin} onValue={(n) => set('lunchMin', n)} />
-              <span>min</span>
-            </div>
-            <small>Set to 0 for no lunch.</small>
-          </div>
-          <label className="check">
-            <input type="checkbox" checked={p.lunchPaid} onChange={(e) => set('lunchPaid', e.target.checked)} />
-            Lunch is paid
-          </label>
-        </fieldset>
-
-        <fieldset className="group">
-          <legend>3 · Short breaks</legend>
-          <p className="desc">Spread evenly through the day. Move any one by setting its time or dragging it.</p>
-          <div className="pair2">
-            <div className="field">
-              <label>How many</label>
-              <NumField min={0} max={12} step={1} value={p.breakCount} onValue={(n) => set('breakCount', Math.floor(n))} />
-            </div>
-            <div className="field">
-              <label>Each lasts</label>
-              <div className="unit">
-                <NumField min={0} step={5} value={p.breakMin} onValue={(n) => set('breakMin', n)} />
-                <span>min</span>
-              </div>
-            </div>
-          </div>
-          <label className="check">
-            <input type="checkbox" checked={p.breaksPaid} onChange={(e) => set('breaksPaid', e.target.checked)} />
-            Breaks are paid
-          </label>
-          {p.breakCount > 0 && (
-            <div className="breaklist">
-              <div className="sub-title">Break times</div>
-              {Array.from({ length: p.breakCount }, (_, i) => {
-                const blk = r.blocks.find((b) => b.kind === 'break' && b.idx === i)
-                const custom = p.breakStarts?.[i] != null
-                return (
-                  <div className="brow" key={i}>
-                    <span className="bn">Break {i + 1}</span>
-                    <TimePicker
-                      value={blk ? blk.start : 0}
-                      h12={h12}
-                      onChange={(m) => {
-                        // keep the same day as the plan (handles plans running past midnight)
-                        const base = Math.floor(r.startMin / 1440) * 1440
-                        setBreakStart(i, base + m + (base + m < r.startMin ? 1440 : 0))
-                      }}
-                    />
-                    {custom ? (
-                      <button className="link" onClick={() => setBreakStart(i, null)}>
-                        reset
-                      </button>
-                    ) : (
-                      <span className="auto">auto</span>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </fieldset>
-        <button className="link reset-all" onClick={() => setP(DEFAULTS)}>
-          Reset everything to defaults
-        </button>
-      </section>
-      )}
-
-      {!locked && (
-      <section className="card summary">
-        <div className="big">
-          <div>
-            <span className="muted">Start</span>
-            <strong>{fmtMin(r.startMin, h12)}</strong>
-          </div>
-          <div className="arrow">→</div>
-          <div>
-            <span className="muted">Finish</span>
-            <strong>{fmtMin(r.endMin, h12)}</strong>
-          </div>
-        </div>
-        <div className="stats">
-          <span>
-            <b>{fmtDuration(r.spanMin)}</b> at work
-          </span>
-          <span>
-            <b>{fmtDuration(r.paidMin)}</b> paid
-          </span>
-          <span>
-            <b>{fmtDuration(r.focusMin)}</b> heads-down
-          </span>
-          <span>
-            <b>{fmtDuration(r.unpaidMin)}</b> unpaid
-          </span>
-        </div>
-        {r.warning && <p className="error">{r.warning}</p>}
-      </section>
-      )}
-
-      <section className="cards">
-        <div className="stat main">
-          <span className="k">{!started ? 'Starts in' : finished ? 'Day complete' : 'Time remaining'}</span>
-          <strong>{!started ? fmtCountdown(r.startMin - nowMin) : finished ? '🎉 Done' : fmtCountdown(remaining)}</strong>
-          <span className="s">Finish at {fmtMin(r.endMin, h12)}</span>
-          <div className="meter">
-            <i style={{ width: `${progress * 100}%` }} />
-          </div>
-          <span className="s">{Math.round(progress * 100)}% of the day</span>
-        </div>
-        <div className={`stat ${current?.kind ?? ''}`}>
-          <span className="k">Right now</span>
-          <strong>{!started ? 'Not started' : finished || !current ? 'Finished' : LABEL[current.kind]}</strong>
-          <span className="s">
-            {started && !finished && current
-              ? `until ${fmtMin(current.end, h12)} · ${fmtCountdown(current.end - nowMin)} left`
-              : !started
-                ? `starts ${fmtMin(r.startMin, h12)}`
-                : 'see you tomorrow'}
-          </span>
-        </div>
-        <div className="stat">
-          <span className="k">Next break</span>
-          <strong>{stats.next ? `in ${fmtCountdown(stats.next.start - nowMin)}` : 'None left'}</strong>
-          <span className="s">
-            {stats.next
-              ? `${LABEL[stats.next.kind]}${stats.next.kind === 'break' ? ` ${stats.next.idx! + 1}` : ''} at ${fmtMin(stats.next.start, h12)} (${fmtDuration(stats.next.end - stats.next.start)})`
-              : 'no more breaks today'}
-          </span>
-        </div>
-        <div className="stat">
-          <span className="k">Heads-down done</span>
-          <strong>{fmtDuration(stats.focus)}</strong>
-          <span className="s">of {fmtDuration(r.focusMin)}</span>
-          <div className="meter">
-            <i style={{ width: `${Math.min(100, (stats.focus / Math.max(r.focusMin, 1)) * 100)}%` }} />
-          </div>
-        </div>
-        <div className="stat">
-          <span className="k">Paid so far</span>
-          <strong>{fmtDuration(stats.paid)}</strong>
-          <span className="s">of {fmtDuration(r.paidMin)} · {fmtDuration(Math.max(0, r.paidMin - stats.paid))} to go</span>
-          <div className="meter">
-            <i style={{ width: `${Math.min(100, (stats.paid / Math.max(r.paidMin, 1)) * 100)}%` }} />
-          </div>
-        </div>
-      </section>
-
       <section className="card">
         <h2>Your day</h2>
         <div className="graph" ref={graphRef}>
@@ -453,6 +263,177 @@ export default function Workday({ h12 }: { h12: boolean }) {
           ))}
         </ol>
       </section>
+
+      <section className="cards">
+        <div className="stat range summary">
+          <span className="k">Your day</span>
+          <div className="big">
+            <div>
+              <span className="muted">Start</span>
+              <strong>{fmtMin(r.startMin, h12)}</strong>
+            </div>
+            <div className="arrow">→</div>
+            <div>
+              <span className="muted">Finish</span>
+              <strong>{fmtMin(r.endMin, h12)}</strong>
+            </div>
+          </div>
+          <span className="s">
+            <b>{fmtDuration(r.spanMin)}</b> at work · <b>{fmtDuration(r.paidMin)}</b> paid · <b>{fmtDuration(r.unpaidMin)}</b> unpaid
+          </span>
+          {r.warning && <p className="error">{r.warning}</p>}
+        </div>
+        <div className="stat main">
+          <span className="k">{!started ? 'Starts in' : finished ? 'Day complete' : 'Time remaining'}</span>
+          <strong>{!started ? fmtCountdown(r.startMin - nowMin) : finished ? '🎉 Done' : fmtCountdown(remaining)}</strong>
+          <span className="s">Finish at {fmtMin(r.endMin, h12)}</span>
+          <div className="meter">
+            <i style={{ width: `${progress * 100}%` }} />
+          </div>
+          <span className="s">{Math.round(progress * 100)}% of the day</span>
+        </div>
+        <div className="stat">
+          <span className="k">Heads-down done</span>
+          <strong>{fmtDuration(stats.focus)}</strong>
+          <span className="s">of {fmtDuration(r.focusMin)}</span>
+          <div className="meter">
+            <i style={{ width: `${Math.min(100, (stats.focus / Math.max(r.focusMin, 1)) * 100)}%` }} />
+          </div>
+        </div>
+      </section>
+
+      {!locked && (
+      <section className="groups">
+        <fieldset className="group">
+          <legend>1 · Workday</legend>
+          <p className="desc">When you start (or finish) and how many hours you’re paid for.</p>
+          <div className="field">
+            <label>Plan around</label>
+            <div className="seg">
+              <button aria-pressed={p.mode === 'start'} onClick={() => set('mode', 'start')}>
+                My start time
+              </button>
+              <button aria-pressed={p.mode === 'end'} onClick={() => set('mode', 'end')}>
+                My finish time
+              </button>
+            </div>
+          </div>
+          <div className="field">
+            <label>{p.mode === 'start' ? 'Start time' : 'Finish time'}</label>
+            {p.mode === 'start' ? (
+              <TimePicker value={p.startMin} h12={h12} onChange={(m) => set('startMin', m)} />
+            ) : (
+              <TimePicker value={p.endMin} h12={h12} onChange={(m) => set('endMin', m)} />
+            )}
+            <small>{p.mode === 'start' ? 'The finish time is worked out for you.' : 'The start time is worked out for you.'}</small>
+          </div>
+          <div className="field">
+            <label>Paid working hours</label>
+            <div className="unit">
+              <NumField min={0} max={24} step={0.25} value={p.workHours} onValue={(n) => set('workHours', n)} />
+              <span>hours</span>
+            </div>
+            <small>Unpaid lunch/breaks are added on top.</small>
+          </div>
+        </fieldset>
+
+        <fieldset className={`group${col.lunch ? ' collapsed' : ''}`}>
+          <legend>
+            <button className="gtoggle" aria-expanded={!col.lunch} onClick={() => toggleCol('lunch')}>
+              {col.lunch ? '▸' : '▾'} 2 · Lunch
+            </button>
+          </legend>
+          {col.lunch ? (
+            <p className="desc summary-line">{p.lunchMin ? `${fmtMin(p.lunchStartMin, h12)} · ${fmtDuration(p.lunchMin)} · ${p.lunchPaid ? 'paid' : 'unpaid'}` : 'No lunch'}</p>
+          ) : (
+            <>
+          <p className="desc">One longer break at a fixed time of day.</p>
+          <div className="field">
+            <label>Starts at</label>
+            <TimePicker value={p.lunchStartMin} h12={h12} onChange={(m) => set('lunchStartMin', m)} />
+          </div>
+          <div className="field">
+            <label>Length</label>
+            <div className="unit">
+              <NumField min={0} step={5} value={p.lunchMin} onValue={(n) => set('lunchMin', n)} />
+              <span>min</span>
+            </div>
+            <small>Set to 0 for no lunch.</small>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={p.lunchPaid} onChange={(e) => set('lunchPaid', e.target.checked)} />
+            Lunch is paid
+          </label>
+                    </>
+          )}
+        </fieldset>
+
+        <fieldset className={`group${col.breaks ? ' collapsed' : ''}`}>
+          <legend>
+            <button className="gtoggle" aria-expanded={!col.breaks} onClick={() => toggleCol('breaks')}>
+              {col.breaks ? '▸' : '▾'} 3 · Short breaks
+            </button>
+          </legend>
+          {col.breaks ? (
+            <p className="desc summary-line">{p.breakCount ? `${p.breakCount}× ${fmtDuration(p.breakMin)} · ${p.breaksPaid ? 'paid' : 'unpaid'}` : 'No short breaks'}</p>
+          ) : (
+            <>
+          <p className="desc">Spread evenly through the day. Move any one by setting its time or dragging it.</p>
+          <div className="pair2">
+            <div className="field">
+              <label>How many</label>
+              <NumField min={0} max={12} step={1} value={p.breakCount} onValue={(n) => set('breakCount', Math.floor(n))} />
+            </div>
+            <div className="field">
+              <label>Each lasts</label>
+              <div className="unit">
+                <NumField min={0} step={5} value={p.breakMin} onValue={(n) => set('breakMin', n)} />
+                <span>min</span>
+              </div>
+            </div>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={p.breaksPaid} onChange={(e) => set('breaksPaid', e.target.checked)} />
+            Breaks are paid
+          </label>
+          {p.breakCount > 0 && (
+            <div className="breaklist">
+              <div className="sub-title">Break times</div>
+              {Array.from({ length: p.breakCount }, (_, i) => {
+                const blk = r.blocks.find((b) => b.kind === 'break' && b.idx === i)
+                const custom = p.breakStarts?.[i] != null
+                return (
+                  <div className="brow" key={i}>
+                    <span className="bn">Break {i + 1}</span>
+                    <TimePicker
+                      value={blk ? blk.start : 0}
+                      h12={h12}
+                      onChange={(m) => {
+                        // keep the same day as the plan (handles plans running past midnight)
+                        const base = Math.floor(r.startMin / 1440) * 1440
+                        setBreakStart(i, base + m + (base + m < r.startMin ? 1440 : 0))
+                      }}
+                    />
+                    {custom ? (
+                      <button className="link" onClick={() => setBreakStart(i, null)}>
+                        reset
+                      </button>
+                    ) : (
+                      <span className="auto">auto</span>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+                    </>
+          )}
+        </fieldset>
+        <button className="link reset-all" onClick={() => setP(DEFAULTS)}>
+          Reset everything to defaults
+        </button>
+      </section>
+      )}
     </div>
   )
 }
