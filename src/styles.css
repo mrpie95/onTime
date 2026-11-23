@@ -274,3 +274,6 @@ button:disabled { opacity: .5; cursor: default; }
 .stat.main strong { font-size: 34px; }
 /* world time profile toolbar: reuses .toolbar/.tb-* above */
 .card.toolbar .tb-save input { min-width: 0; }
+
+.sched summary { cursor: pointer; font-weight: 600; }
+.sched .schedule { margin-top: 10px; }

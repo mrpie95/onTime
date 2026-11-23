@@ -249,19 +249,6 @@ export default function Workday({ h12 }: { h12: boolean }) {
         </div>
 
         <p className="muted hint">Drag a break or lunch on the bar to move it, or set its time above.</p>
-        <ol className="schedule">
-          {r.blocks.map((b, i) => (
-            <li key={i} className={b.kind + (current === b ? ' active' : '')}>
-              <span className="when">
-                {fmtMin(b.start, h12)} – {fmtMin(b.end, h12)}
-              </span>
-              <span className="what">
-                <i className={`sw ${b.kind}`} /> {LABEL[b.kind]}
-              </span>
-              <span className="dur">{fmtDuration(b.end - b.start)}</span>
-            </li>
-          ))}
-        </ol>
       </section>
 
       <section className="cards">
@@ -301,6 +288,23 @@ export default function Workday({ h12 }: { h12: boolean }) {
           </div>
         </div>
       </section>
+
+      <details className="card sched">
+        <summary>Full schedule</summary>
+        <ol className="schedule">
+          {r.blocks.map((b, i) => (
+            <li key={i} className={b.kind + (current === b ? ' active' : '')}>
+              <span className="when">
+                {fmtMin(b.start, h12)} – {fmtMin(b.end, h12)}
+              </span>
+              <span className="what">
+                <i className={`sw ${b.kind}`} /> {LABEL[b.kind]}
+              </span>
+              <span className="dur">{fmtDuration(b.end - b.start)}</span>
+            </li>
+          ))}
+        </ol>
+      </details>
 
       {!locked && (
       <section className="groups">
