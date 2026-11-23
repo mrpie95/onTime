@@ -62,6 +62,16 @@ export default function Workday({ h12 }: { h12: boolean }) {
   const r = plan(p)
   const barRef = useRef<HTMLDivElement>(null)
   const [zoom, setZoom] = useState(1)
+  const graphRef = useRef<HTMLDivElement>(null)
+  const [graphW, setGraphW] = useState(800)
+  useEffect(() => {
+    const el = graphRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setGraphW(el.clientWidth))
+    ro.observe(el)
+    setGraphW(el.clientWidth)
+    return () => ro.disconnect()
+  }, [])
   const snapMin = zoom >= 4 ? 1 : 5
 
   function setBreakStart(i: number, v: number | null) {
@@ -94,11 +104,14 @@ export default function Workday({ h12 }: { h12: boolean }) {
   }
 
   // Ruler resolution grows with zoom: finer ticks, more labels.
-  const minorStep = zoom >= 4 ? 5 : zoom === 2 ? 15 : r.spanMin > 600 ? 60 : 30
-  const labelStep = zoom >= 8 ? 15 : zoom >= 4 ? 30 : zoom === 2 ? 60 : r.spanMin > 600 ? 120 : 60
+  // Pixels per minute decides how dense the ruler can be while staying readable.
+  const ppm = (graphW * zoom) / Math.max(r.spanMin, 1)
+  const minorStep = [5, 15, 30, 60].find((st) => st * ppm >= 7) ?? 60
+  // Labels: hours always; minute labels (:15, :30…) at the finest step that fits.
+  const minuteLabelStep = [5, 15, 30].find((st) => st * ppm >= 15) ?? 0
   const ticks: { m: number; major: boolean }[] = []
   for (let m = Math.ceil(r.startMin / minorStep) * minorStep; m <= r.endMin; m += minorStep) {
-    ticks.push({ m, major: m % labelStep === 0 })
+    ticks.push({ m, major: m % 60 === 0 || (minuteLabelStep > 0 && m % minuteLabelStep === 0) })
   }
   const total = Math.max(r.spanMin, 1)
   const current = r.blocks.find((b) => nowMin >= b.start && nowMin < b.end)
@@ -260,7 +273,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
             ))}
           </div>
         </div>
-        <div className="graph">
+        <div className="graph" ref={graphRef}>
           <div className="graph-in" style={{ width: `${zoom * 100}%` }}>
             <div className="ruler" aria-hidden="true">
               {ticks.map((t) => (
@@ -269,7 +282,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
                   className={`tick${t.major ? ' major' : ''}${t.m % 60 === 0 ? ' hour' : ''}`}
                   style={{ left: `${((t.m - r.startMin) / total) * 100}%` }}
                 >
-                  {t.major && <span>{fmtMin(t.m, h12)}</span>}
+                  {t.major && <span>{t.m % 60 === 0 ? fmtMin(t.m, h12) : ':' + String(((t.m % 60) + 60) % 60).padStart(2, '0')}</span>}
                 </div>
               ))}
             </div>

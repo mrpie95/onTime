@@ -220,3 +220,12 @@ button.link:hover { text-decoration: underline; }
 .group .start { align-self: flex-start; }
 .brow .link { white-space: nowrap; }
 .tp-input { flex: 1; width: auto; min-width: 0; } .tp-box { max-width: 190px; }
+
+.tick.major:not(.hour) { height: 75%; border-left-color: var(--line); }
+.tick.major:not(.hour) span { font-size: 10px; top: 6px; opacity: .8; }
+.tick.hour span { font-weight: 600; color: var(--text); }
+
+.ruler { height: 40px; }
+.tick.major:not(.hour) { height: 62%; }
+.tick.major:not(.hour) span { top: auto; bottom: 0; font-size: 9px; left: 2px; }
+.tick.hour span { top: 0; }
