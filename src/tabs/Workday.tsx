@@ -282,7 +282,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
                     key={i}
                     className={`seg-block ${b.kind}${b.kind !== 'work' ? ' drag' : ''}`}
                     onPointerDown={(e) => startDrag(e, b)}
-                    style={{ flexGrow: b.end - b.start }}
+                    style={{ left: `${((b.start - r.startMin) / total) * 100}%`, width: `${((b.end - b.start) / total) * 100}%` }}
                     title={`${LABEL[b.kind]} ${fmtMin(b.start, h12)}–${fmtMin(b.end, h12)}`}
                   >
                     {wide >= 0.06 && <span>{LABEL[b.kind]}</span>}

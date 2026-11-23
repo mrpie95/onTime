@@ -229,3 +229,6 @@ button.link:hover { text-decoration: underline; }
 .tick.major:not(.hour) { height: 62%; }
 .tick.major:not(.hour) span { top: auto; bottom: 0; font-size: 9px; left: 2px; }
 .tick.hour span { top: 0; }
+
+/* blocks are positioned by time so they line up exactly with the ruler */
+.bar .seg-block { position: absolute; top: 0; bottom: 0; border-right: 0; box-shadow: inset -2px 0 0 var(--card); justify-content: center; }
