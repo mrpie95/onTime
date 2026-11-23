@@ -8,7 +8,7 @@ const base: WorkdayParams = {
   endMin: 1020,
   workHours: 8,
   lunchMin: 60,
-  lunchAfterH: 4,
+  lunchStartMin: 750,
   lunchPaid: false,
   breakCount: 2,
   breakMin: 15,
@@ -72,6 +72,12 @@ describe('workday plan', () => {
   it('warns when breaks exceed the day', () => {
     const r = plan({ ...base, workHours: 1, lunchPaid: true, lunchMin: 120 })
     expect(r.warning).toBeTruthy()
+  })
+
+  it('places lunch at the requested clock time', () => {
+    const r = plan({ ...base, lunchStartMin: 13 * 60 })
+    const lunch = r.blocks.find((b) => b.kind === 'lunch')!
+    expect(Math.abs(lunch.start - 780)).toBeLessThanOrEqual(5)
   })
 
   it('parses times', () => {

@@ -16,7 +16,7 @@ const DEFAULTS: WorkdayParams = {
   endMin: 17 * 60,
   workHours: 8,
   lunchMin: 60,
-  lunchAfterH: 4,
+  lunchStartMin: 12 * 60 + 30,
   lunchPaid: false,
   breakCount: 2,
   breakMin: 15,
@@ -98,8 +98,15 @@ export default function Workday({ h12 }: { h12: boolean }) {
           <input type="number" min={0} step={5} value={p.lunchMin} onChange={(e) => set('lunchMin', num(e.target.value))} />
         </div>
         <div className="field">
-          <label>Lunch after (hrs of work)</label>
-          <input type="number" min={0} step={0.25} value={p.lunchAfterH} onChange={(e) => set('lunchAfterH', num(e.target.value))} />
+          <label>Lunch starts at</label>
+          <input
+            type="time"
+            value={toTimeInput(p.lunchStartMin)}
+            onChange={(e) => {
+              const m = parseTime(e.target.value)
+              if (m !== null) set('lunchStartMin', m)
+            }}
+          />
         </div>
         <label className="check">
           <input type="checkbox" checked={p.lunchPaid} onChange={(e) => set('lunchPaid', e.target.checked)} />

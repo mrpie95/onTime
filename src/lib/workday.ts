@@ -6,8 +6,8 @@ export interface WorkdayParams {
   /** target paid working hours */
   workHours: number
   lunchMin: number
-  /** hours of focused work before lunch starts */
-  lunchAfterH: number
+  /** lunch start as a clock time, minutes from midnight */
+  lunchStartMin: number
   lunchPaid: boolean
   breakCount: number
   breakMin: number
@@ -55,11 +55,22 @@ export function plan(p: WorkdayParams): Plan {
 
   const focus = Math.max(0, focusMin)
   const events: { at: number; kind: 'break' | 'lunch'; dur: number }[] = []
+  const breakAts: number[] = []
+  for (let i = 1; i <= breakCount; i++) breakAts.push(snap((focus * i) / (breakCount + 1)))
+  for (const at of breakAts) events.push({ at, kind: 'break', dur: breakMin })
   if (lunch > 0) {
-    events.push({ at: Math.min(snap(p.lunchAfterH * 60), focus), kind: 'lunch', dur: lunch })
-  }
-  for (let i = 1; i <= breakCount; i++) {
-    events.push({ at: snap((focus * i) / (breakCount + 1)), kind: 'break', dur: breakMin })
+    // Choose the focus offset whose resulting clock start is closest to the requested lunch time.
+    let best = 0
+    let bestDiff = Infinity
+    for (let f = 0; f <= focus; f += 5) {
+      const clock = startMin + f + breakAts.filter((a) => a < f).length * breakMin
+      const diff = Math.abs(clock - p.lunchStartMin)
+      if (diff < bestDiff) {
+        bestDiff = diff
+        best = f
+      }
+    }
+    events.push({ at: best, kind: 'lunch', dur: lunch })
   }
   events.sort((a, b) => a.at - b.at || (a.kind === 'lunch' ? -1 : 1))
 
