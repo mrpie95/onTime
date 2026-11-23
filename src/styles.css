@@ -259,3 +259,6 @@ button:disabled { opacity: .5; cursor: default; }
 .meter { height: 6px; background: var(--bg); border-radius: 99px; overflow: hidden; margin-top: 6px; }
 .meter i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .5s linear; }
 @media (max-width: 640px) { .stat.main { grid-column: 1 / -1; } .tb-save { margin-left: 0; width: 100%; } .tb-save input { flex: 1; width: auto; } }
+
+/* world time profile toolbar: reuses .toolbar/.tb-* above */
+.card.toolbar .tb-save input { min-width: 0; }

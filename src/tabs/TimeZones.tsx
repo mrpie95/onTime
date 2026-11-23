@@ -20,13 +20,26 @@ import {
 } from '../lib/tz'
 import TimePicker from '../components/TimePicker'
 import { useStored } from '../lib/useStored'
+import {
+  DEFAULT_PROFILE_STORE,
+  DEFAULT_WINDOWS,
+  allProfiles,
+  deleteProfile,
+  findProfile,
+  isBuiltin,
+  isModified,
+  labelsOf,
+  makeProfile,
+  normalizeWindows,
+  updateProfile,
+  type TzProfileStore,
+} from '../lib/tzProfiles'
 
 function defaultZones(): string[] {
   const list = [localZone(), 'Europe/London', 'America/New_York', 'Asia/Tokyo']
   return list.filter((z, i) => list.indexOf(z) === i)
 }
 
-const DEFAULT_WINDOWS: Windows = { workStart: 9, workEnd: 17, okStart: 7, okEnd: 22 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const isoDate = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`
@@ -62,7 +75,13 @@ function resolveZone(input: string): string | null {
 
 export default function TimeZones({ h12 }: { h12: boolean }) {
   const [zones, setZones] = useStored<string[]>('zones', defaultZones())
-  const [win, setWin] = useStored<Windows>('windows', DEFAULT_WINDOWS)
+  const [rawWin, setWin] = useStored<Windows>('windows', DEFAULT_WINDOWS)
+  const win = normalizeWindows(rawWin)
+  const [store, setStore] = useStored<TzProfileStore>('tz-profiles', DEFAULT_PROFILE_STORE)
+  const [newName, setNewName] = useState('')
+  const active = findProfile(store, store.activeId)
+  const dirty = isModified(active, win, zones)
+  const L = labelsOf(active)
   const base = zones[0] ?? localZone()
 
   const nowBase = partsIn(base, Date.now())
@@ -126,6 +145,34 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
     setSelMin(p.hour * 60 + p.minute)
   }
 
+  function loadProfile(id: string) {
+    const prof = findProfile(store, id)
+    if (prof) {
+      setWin({ ...prof.win })
+      if (prof.zones && prof.zones.length) {
+        const p = partsIn(prof.zones[0], selMs)
+        setDate(isoDate(p.year, p.month, p.day))
+        setSelMin(p.hour * 60 + p.minute)
+        setZones([...prof.zones])
+      }
+    }
+    setStore({ ...store, activeId: prof ? prof.id : null })
+  }
+  function saveNew() {
+    const name = newName.trim()
+    if (!name) return
+    const id = Date.now().toString(36)
+    setStore({ profiles: [...store.profiles, makeProfile(id, name, win, zones, L)], activeId: id })
+    setNewName('')
+  }
+  function saveChanges() {
+    if (active) setStore(updateProfile(store, active.id, win, zones))
+  }
+  function removeActive() {
+    if (!active || isBuiltin(active.id) || !window.confirm(`Delete profile “${active.name}”?`)) return
+    setStore(deleteProfile(store, active.id))
+  }
+
   const setW = (k: keyof Windows, v: number) => setWin({ ...win, [k]: v })
   const frac = selMin / 1440
   const fmtRun = (from: number, to: number, zi: number) => {
@@ -137,6 +184,41 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
 
   return (
     <div className="stack">
+      <section className="card toolbar">
+        <div className="tb-profile">
+          <label htmlFor="tzprof">Profile</label>
+          <select id="tzprof" value={store.activeId ?? ''} onChange={(e) => loadProfile(e.target.value)}>
+            <option value="">Unsaved settings</option>
+            {allProfiles(store).map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+          {dirty && <span className="dirty">modified</span>}
+          {active && !isBuiltin(active.id) && (
+            <>
+              <button onClick={saveChanges} disabled={!dirty}>
+                Save changes
+              </button>
+              <button className="link" onClick={removeActive}>
+                Delete
+              </button>
+            </>
+          )}
+        </div>
+        <form
+          className="tb-save"
+          onSubmit={(e) => {
+            e.preventDefault()
+            saveNew()
+          }}
+        >
+          <input placeholder="Name this setup, e.g. Calls with Mum" value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <button disabled={!newName.trim()}>Save as new profile</button>
+        </form>
+      </section>
+
       <section className="groups two">
         <fieldset className="group">
           <legend>1 · Pick a moment</legend>
@@ -158,7 +240,7 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
           <legend>2 · What counts as a good time</legend>
           <p className="desc">Used to colour the timeline and find the best overlap.</p>
           <div className="field">
-            <label>Working hours <i className="sw ideal" /></label>
+            <label>{L.idealField} <i className="sw ideal" /></label>
             <span className="pair">
               <TimeField h12={h12} value={win.workStart} onChange={(v) => setW('workStart', v)} />
               –
@@ -166,7 +248,7 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
             </span>
           </div>
           <div className="field">
-            <label>Still OK (awake) <i className="sw ok" /></label>
+            <label>{L.okField} <i className="sw ok" /></label>
             <span className="pair">
               <TimeField h12={h12} value={win.okStart} onChange={(v) => setW('okStart', v)} />
               –
@@ -179,8 +261,8 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
 
       <section className="card">
         <div className="legend">
-          <span><i className="sw ideal" /> Working hours</span>
-          <span><i className="sw ok" /> Awake, outside work</span>
+          <span><i className="sw ideal" /> {L.ideal}</span>
+          <span><i className="sw ok" /> {L.ok}</span>
           <span><i className="sw night" /> Night</span>
           <span><i className="sw overlap" /> Everyone free</span>
         </div>
@@ -261,7 +343,7 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
         ) : (
           <>
             {!ideal.length && (
-              <p className="muted">No time falls inside everyone’s working hours; these are the windows when everyone is at least awake.</p>
+              <p className="muted">No time falls inside everyone’s {L.idealNoun}; these are the windows when everyone is at least awake.</p>
             )}
             <ul className="windows">
               {shown.map((r) => (
