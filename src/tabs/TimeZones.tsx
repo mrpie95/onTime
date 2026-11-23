@@ -18,7 +18,7 @@ import {
   zonedToInstant,
   type Windows,
 } from '../lib/tz'
-import { parseTime, toTimeInput } from '../lib/workday'
+import TimePicker from '../components/TimePicker'
 import { useStored } from '../lib/useStored'
 
 function defaultZones(): string[] {
@@ -39,17 +39,13 @@ function cellLabel(hour: number, minute: number, h12: boolean): string {
   return minute ? `${hour}:${pad(minute)}` : String(hour)
 }
 
-function TimeField({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+function TimeField({ value, onChange, h12 }: { value: number; onChange: (v: number) => void; h12: boolean }) {
   // value is hours (e.g. 9.5); 24 means end of day
-  const m = Math.round(value * 60)
   return (
-    <input
-      type="time"
-      value={m >= 1440 ? '23:59' : toTimeInput(m)}
-      onChange={(e) => {
-        const p = parseTime(e.target.value)
-        if (p !== null) onChange(p === 1439 ? 24 : p / 60)
-      }}
+    <TimePicker
+      value={Math.round(value * 60)}
+      h12={h12}
+      onChange={(m) => onChange(m === 0 && value >= 12 ? 24 : m / 60)}
     />
   )
 }
@@ -141,40 +137,44 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
 
   return (
     <div className="stack">
-      <section className="card controls">
-        <div className="field">
-          <label>Date</label>
-          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
-        </div>
-        <div className="field">
-          <label>Time in {labelFor(base)}</label>
-          <input
-            type="time"
-            value={toTimeInput(selMin)}
-            onChange={(e) => {
-              const m = parseTime(e.target.value)
-              if (m !== null) setSelMin(m)
-            }}
-          />
-        </div>
-        <button onClick={now}>Now</button>
-        <div className="spacer" />
-        <div className="field">
-          <label>Work hours</label>
-          <span className="pair">
-            <TimeField value={win.workStart} onChange={(v) => setW('workStart', v)} />
-            –
-            <TimeField value={win.workEnd} onChange={(v) => setW('workEnd', v)} />
-          </span>
-        </div>
-        <div className="field">
-          <label>Still OK (awake)</label>
-          <span className="pair">
-            <TimeField value={win.okStart} onChange={(v) => setW('okStart', v)} />
-            –
-            <TimeField value={win.okEnd} onChange={(v) => setW('okEnd', v)} />
-          </span>
-        </div>
+      <section className="groups two">
+        <fieldset className="group">
+          <legend>1 · Pick a moment</legend>
+          <p className="desc">See what that time is everywhere. Click the timeline to set it too.</p>
+          <div className="pair2">
+            <div className="field">
+              <label>Date</label>
+              <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Time in {labelFor(base)}</label>
+              <TimePicker value={selMin} h12={h12} onChange={setSelMin} />
+            </div>
+          </div>
+          <button onClick={now} className="start">Jump to now</button>
+        </fieldset>
+
+        <fieldset className="group">
+          <legend>2 · What counts as a good time</legend>
+          <p className="desc">Used to colour the timeline and find the best overlap.</p>
+          <div className="field">
+            <label>Working hours <i className="sw ideal" /></label>
+            <span className="pair">
+              <TimeField h12={h12} value={win.workStart} onChange={(v) => setW('workStart', v)} />
+              –
+              <TimeField h12={h12} value={win.workEnd} onChange={(v) => setW('workEnd', v)} />
+            </span>
+          </div>
+          <div className="field">
+            <label>Still OK (awake) <i className="sw ok" /></label>
+            <span className="pair">
+              <TimeField h12={h12} value={win.okStart} onChange={(v) => setW('okStart', v)} />
+              –
+              <TimeField h12={h12} value={win.okEnd} onChange={(v) => setW('okEnd', v)} />
+            </span>
+            <small>Outside this is night.</small>
+          </div>
+        </fieldset>
       </section>
 
       <section className="card">
