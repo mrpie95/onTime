@@ -39,6 +39,21 @@ function cellLabel(hour: number, minute: number, h12: boolean): string {
   return minute ? `${hour}:${pad(minute)}` : String(hour)
 }
 
+function TimeField({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  // value is hours (e.g. 9.5); 24 means end of day
+  const m = Math.round(value * 60)
+  return (
+    <input
+      type="time"
+      value={m >= 1440 ? '23:59' : toTimeInput(m)}
+      onChange={(e) => {
+        const p = parseTime(e.target.value)
+        if (p !== null) onChange(p === 1439 ? 24 : p / 60)
+      }}
+    />
+  )
+}
+
 function resolveZone(input: string): string | null {
   const q = input.trim().toLowerCase()
   if (!q) return null
@@ -66,7 +81,7 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
   const selMs = startMs + selMin * 60000
 
   const slots = useMemo(
-    () => buildSlots(zones, startMs, 48, 30, win, base),
+    () => buildSlots(zones, startMs, 96, 15, win, base),
     [zones, startMs, win, base],
   )
   const ideal = runsOf(slots, 'ideal')
@@ -116,18 +131,10 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
   }
 
   const setW = (k: keyof Windows, v: number) => setWin({ ...win, [k]: v })
-  const hourOpts = (from: number, to: number) =>
-    Array.from({ length: Math.round((to - from) * 2) + 1 }, (_, i) => from + i / 2).map((h) => (
-      <option key={h} value={h}>
-        {fmtClock(Math.floor(h) % 24, (h % 1) * 60, h12)}
-        {h === 24 ? ' (end)' : ''}
-      </option>
-    ))
-
   const frac = selMin / 1440
   const fmtRun = (from: number, to: number, zi: number) => {
     const a = slots[from].cells[zi]
-    const endMs = slots[to - 1].ms + 1800000
+    const endMs = slots[to - 1].ms + 900000
     const tz = zones[zi]
     return `${fmtClock(a.hour, a.minute, h12)}–${fmtInstant(tz, endMs, h12)}`
   }
@@ -155,25 +162,17 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
         <div className="field">
           <label>Work hours</label>
           <span className="pair">
-            <select value={win.workStart} onChange={(e) => setW('workStart', +e.target.value)}>
-              {hourOpts(0, win.workEnd - 0.5)}
-            </select>
+            <TimeField value={win.workStart} onChange={(v) => setW('workStart', v)} />
             –
-            <select value={win.workEnd} onChange={(e) => setW('workEnd', +e.target.value)}>
-              {hourOpts(win.workStart + 0.5, 24)}
-            </select>
+            <TimeField value={win.workEnd} onChange={(v) => setW('workEnd', v)} />
           </span>
         </div>
         <div className="field">
           <label>Still OK (awake)</label>
           <span className="pair">
-            <select value={win.okStart} onChange={(e) => setW('okStart', +e.target.value)}>
-              {hourOpts(0, win.workStart)}
-            </select>
+            <TimeField value={win.okStart} onChange={(v) => setW('okStart', v)} />
             –
-            <select value={win.okEnd} onChange={(e) => setW('okEnd', +e.target.value)}>
-              {hourOpts(win.workEnd, 24)}
-            </select>
+            <TimeField value={win.okEnd} onChange={(v) => setW('okEnd', v)} />
           </span>
         </div>
       </section>
@@ -220,19 +219,19 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
                 </div>
                 <div className="cells">
                   {Array.from({ length: 24 }, (_, k) => {
-                    const s1 = slots[2 * k]
-                    const s2 = slots[2 * k + 1]
-                    const c = s1.cells[zi]
-                    const c2 = s2.cells[zi]
+                    const four = [0, 1, 2, 3].map((j) => slots[4 * k + j].cells[zi])
+                    const c = four[0]
                     const midnight = c.hour === 0 && c.minute === 0
                     const bg = (q: string) => `var(--${q}-bg)`
+                    const stops = four.map((x, j) => `${bg(x.q)} ${j * 25}% ${(j + 1) * 25}%`).join(', ')
+                    const same = four.every((x) => x.q === c.q)
                     return (
                       <button
                         key={k}
-                        className={`cell ${c.q === c2.q ? c.q : 'mixed'}${midnight ? ' midnight' : ''}`}
-                        style={{ background: `linear-gradient(to right, ${bg(c.q)} 50%, ${bg(c2.q)} 50%)` }}
+                        className={`cell ${same ? c.q : 'mixed'}${midnight ? ' midnight' : ''}`}
+                        style={{ background: `linear-gradient(to right, ${stops})` }}
                         onClick={() => setSelMin(k * 60)}
-                        title={`${labelFor(tz)}: ${fmtDate(tz, s1.ms)} ${fmtClock(c.hour, c.minute, h12)}`}
+                        title={`${labelFor(tz)}: ${fmtDate(tz, slots[4 * k].ms)} ${fmtClock(c.hour, c.minute, h12)}`}
                       >
                         {cellLabel(c.hour, c.minute, h12)}
                       </button>
@@ -247,7 +246,7 @@ export default function TimeZones({ h12 }: { h12: boolean }) {
               <div
                 key={r.from}
                 className={`band ${r.q}`}
-                style={{ left: `${(r.from / 48) * 100}%`, width: `${((r.to - r.from) / 48) * 100}%` }}
+                style={{ left: `${(r.from / 96) * 100}%`, width: `${((r.to - r.from) / 96) * 100}%` }}
               />
             ))}
             <div className="marker" />
