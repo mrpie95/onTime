@@ -17,6 +17,10 @@ const DEFAULTS: WorkdayParams = {
   startMin: 9 * 60,
   endMin: 17 * 60,
   workHours: 8,
+  commuteToMin: 0,
+  commuteToVar: 0,
+  commuteHomeMin: 0,
+  commuteHomeVar: 0,
   lunchMin: 60,
   lunchStartMin: 12 * 60 + 30,
   lunchPaid: false,
@@ -36,7 +40,7 @@ interface ProfileStore {
   activeId: string | null
 }
 
-const LABEL: Record<BlockKind, string> = { work: 'Work', break: 'Break', lunch: 'Lunch' }
+const LABEL: Record<BlockKind, string> = { work: 'Work', break: 'Break', lunch: 'Lunch', commute: 'Commute', delay: 'Possible delay' }
 
 /** Number input that keeps what you type (e.g. "7.") instead of snapping to the parsed value. */
 function NumField({
@@ -78,7 +82,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
   const [col, setCol] = useStored<{ lunch: boolean; breaks: boolean }>('workday-collapsed', { lunch: false, breaks: false })
   const toggleCol = (k: 'lunch' | 'breaks') => setCol({ ...col, [k]: !col[k] })
   const active = store.profiles.find((x) => x.id === store.activeId)
-  const dirty = !!active && JSON.stringify(active.params) !== JSON.stringify(p)
+  const dirty = !!active && JSON.stringify({ ...DEFAULTS, ...active.params }) !== JSON.stringify(p)
 
   function loadProfile(id: string) {
     const prof = store.profiles.find((x) => x.id === id)
@@ -125,13 +129,13 @@ export default function Workday({ h12 }: { h12: boolean }) {
   }
 
   function startDrag(e: RPointerEvent, b: Block) {
-    if (b.kind === 'work' || !barRef.current) return
+    if (b.kind === 'work' || b.kind === 'commute' || b.kind === 'delay' || !barRef.current) return
     e.preventDefault()
     const width = barRef.current.getBoundingClientRect().width
     const x0 = e.clientX
     const dur = b.end - b.start
     const move = (ev: PointerEvent) => {
-      const raw = b.start + ((ev.clientX - x0) / width) * r.spanMin
+      const raw = b.start + ((ev.clientX - x0) / width) * viewSpan
       const ns = Math.min(r.endMin - dur, Math.max(r.startMin, Math.round(raw / snapMin) * snapMin))
       if (b.kind === 'lunch') setP((prev) => ({ ...prev, lunchStartMin: ns }))
       else setBreakStart(b.idx!, ns)
@@ -145,19 +149,21 @@ export default function Workday({ h12 }: { h12: boolean }) {
   }
 
   // Pixels per minute decides how dense the ruler can be while staying readable.
-  const ppm = graphW / Math.max(r.spanMin, 1)
+  const viewSpan = Math.max(r.viewEnd - r.viewStart, 1)
+  const ppm = graphW / viewSpan
   const minorStep = [5, 15, 30, 60].find((st) => st * ppm >= 7) ?? 60
   // Labels: hours always; minute labels (:15, :30…) at the finest step that fits.
   const minuteLabelStep = [5, 15, 30].find((st) => st * ppm >= 15) ?? 0
   const ticks: { m: number; major: boolean }[] = []
-  for (let m = Math.ceil(r.startMin / minorStep) * minorStep; m <= r.endMin; m += minorStep) {
+  for (let m = Math.ceil(r.viewStart / minorStep) * minorStep; m <= r.viewEnd; m += minorStep) {
     ticks.push({ m, major: m % 60 === 0 || (minuteLabelStep > 0 && m % minuteLabelStep === 0) })
   }
-  const total = Math.max(r.spanMin, 1)
+  const total = viewSpan
+  const dayTotal = Math.max(r.spanMin, 1)
   const current = r.blocks.find((b) => nowMin >= b.start && nowMin < b.end)
   const started = nowMin >= r.startMin
   const finished = nowMin >= r.endMin
-  const progress = Math.min(1, Math.max(0, (nowMin - r.startMin) / total))
+  const progress = Math.min(1, Math.max(0, (nowMin - r.startMin) / dayTotal))
   const stats = elapsedStats(r, nowMin, p)
   const remaining = r.endMin - nowMin
 
@@ -217,7 +223,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
                 <div
                   key={t.m}
                   className={`tick${t.major ? ' major' : ''}${t.m % 60 === 0 ? ' hour' : ''}`}
-                  style={{ left: `${((t.m - r.startMin) / total) * 100}%` }}
+                  style={{ left: `${((t.m - r.viewStart) / total) * 100}%` }}
                 >
                   {t.major && <span>{t.m % 60 === 0 ? fmtMin(t.m, h12) : ':' + String(((t.m % 60) + 60) % 60).padStart(2, '0')}</span>}
                 </div>
@@ -231,7 +237,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
                     key={i}
                     className={`seg-block ${b.kind}${b.kind !== 'work' ? ' drag' : ''}`}
                     onPointerDown={(e) => startDrag(e, b)}
-                    style={{ left: `${((b.start - r.startMin) / total) * 100}%`, width: `${((b.end - b.start) / total) * 100}%` }}
+                    style={{ left: `${((b.start - r.viewStart) / total) * 100}%`, width: `${((b.end - b.start) / total) * 100}%` }}
                     title={`${LABEL[b.kind]} ${fmtMin(b.start, h12)}–${fmtMin(b.end, h12)}`}
                   >
                     {wide >= 0.06 && <span>{LABEL[b.kind]}</span>}
@@ -243,7 +249,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
                   </div>
                 )
               })}
-              {started && !finished && <div className="now" style={{ left: `${progress * 100}%` }} />}
+              {started && !finished && <div className="now" style={{ left: `${((nowMin - r.viewStart) / total) * 100}%` }} />}
             </div>
           </div>
         </div>
@@ -268,6 +274,23 @@ export default function Workday({ h12 }: { h12: boolean }) {
           <span className="s">
             <b>{fmtDuration(r.spanMin)}</b> at work · <b>{fmtDuration(r.paidMin)}</b> paid · <b>{fmtDuration(r.unpaidMin)}</b> unpaid
           </span>
+          {(p.commuteToMin > 0 || p.commuteHomeMin > 0) && (
+            <span className="s">
+              {p.commuteToMin > 0 && (
+                <>
+                  Leave home <b>{fmtMin(r.leaveAt, h12)}</b>
+                  {p.commuteToVar > 0 && <> (<b>{fmtMin(r.leaveSafeAt, h12)}</b> to be safe)</>}
+                </>
+              )}
+              {p.commuteToMin > 0 && p.commuteHomeMin > 0 && ' · '}
+              {p.commuteHomeMin > 0 && (
+                <>
+                  Home <b>{fmtMin(r.homeAt, h12)}</b>
+                  {p.commuteHomeVar > 0 && <> (up to <b>{fmtMin(r.homeLatest, h12)}</b>)</>}
+                </>
+              )}
+            </span>
+          )}
           {r.warning && <p className="error">{r.warning}</p>}
         </div>
         <div className="stat main">
@@ -341,10 +364,30 @@ export default function Workday({ h12 }: { h12: boolean }) {
           </div>
         </fieldset>
 
+        <fieldset className="group">
+          <legend>2 · Commute</legend>
+          <p className="desc">Travel either side of work, with how much longer it can run on a bad day.</p>
+          {([
+            ['To work', 'commuteToMin', 'commuteToVar'],
+            ['Home', 'commuteHomeMin', 'commuteHomeVar'],
+          ] as const).map(([label, kMin, kVar]) => (
+            <div className="field" key={kMin}>
+              <label>{label}</label>
+              <div className="unit">
+                <NumField min={0} step={5} value={p[kMin]} onValue={(n) => set(kMin, n)} />
+                <span>min, up to +</span>
+                <NumField min={0} step={5} value={p[kVar]} onValue={(n) => set(kVar, n)} disabled={p[kMin] <= 0} />
+                <span>min</span>
+              </div>
+            </div>
+          ))}
+          <small className="note">Set a commute to 0 to leave it out. The striped part of the bar is the possible delay.</small>
+        </fieldset>
+
         <fieldset className={`group${col.lunch ? ' collapsed' : ''}`}>
           <legend>
             <button className="gtoggle" aria-expanded={!col.lunch} onClick={() => toggleCol('lunch')}>
-              {col.lunch ? '▸' : '▾'} 2 · Lunch
+              {col.lunch ? '▸' : '▾'} 3 · Lunch
             </button>
           </legend>
           {col.lunch ? (
@@ -375,7 +418,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
         <fieldset className={`group${col.breaks ? ' collapsed' : ''}`}>
           <legend>
             <button className="gtoggle" aria-expanded={!col.breaks} onClick={() => toggleCol('breaks')}>
-              {col.breaks ? '▸' : '▾'} 3 · Short breaks
+              {col.breaks ? '▸' : '▾'} 4 · Short breaks
             </button>
           </legend>
           {col.breaks ? (

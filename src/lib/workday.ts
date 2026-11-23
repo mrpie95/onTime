@@ -12,11 +12,17 @@ export interface WorkdayParams {
   breakCount: number
   breakMin: number
   breaksPaid: boolean
+  /** commute to work: typical minutes, and how many extra minutes it can run over */
+  commuteToMin: number
+  commuteToVar: number
+  /** commute home */
+  commuteHomeMin: number
+  commuteHomeVar: number
   /** per-break clock start overrides (minutes from midnight); null/missing = auto-spaced */
   breakStarts: (number | null)[]
 }
 
-export type BlockKind = 'work' | 'break' | 'lunch'
+export type BlockKind = 'work' | 'break' | 'lunch' | 'commute' | 'delay'
 
 export interface Block {
   kind: BlockKind
@@ -36,6 +42,14 @@ export interface Plan {
   paidMin: number
   unpaidMin: number
   warning?: string
+  /** full visible range, including commutes and their uncertainty buffers */
+  viewStart: number
+  viewEnd: number
+  /** when to leave home (typical / to be safe) and when you'll be home (typical / latest) */
+  leaveAt: number
+  leaveSafeAt: number
+  homeAt: number
+  homeLatest: number
 }
 
 const snap = (n: number) => Math.round(n / 5) * 5
@@ -77,7 +91,37 @@ export function plan(p: WorkdayParams): Plan {
   }
   if (t < endMin) blocks.push({ kind: 'work', start: t, end: endMin })
 
-  return { blocks, startMin, endMin, spanMin, focusMin: Math.max(0, focusMin), paidMin: workMin, unpaidMin, warning }
+  const toMin = Math.max(0, p.commuteToMin ?? 0)
+  const toVar = toMin > 0 ? Math.max(0, p.commuteToVar ?? 0) : 0
+  const homeMin = Math.max(0, p.commuteHomeMin ?? 0)
+  const homeVar = homeMin > 0 ? Math.max(0, p.commuteHomeVar ?? 0) : 0
+  const leaveAt = startMin - toMin
+  const leaveSafeAt = leaveAt - toVar
+  const homeAt = endMin + homeMin
+  const homeLatest = homeAt + homeVar
+  const before: Block[] = []
+  if (toVar > 0) before.push({ kind: 'delay', start: leaveSafeAt, end: leaveAt })
+  if (toMin > 0) before.push({ kind: 'commute', start: leaveAt, end: startMin })
+  const after: Block[] = []
+  if (homeMin > 0) after.push({ kind: 'commute', start: endMin, end: homeAt })
+  if (homeVar > 0) after.push({ kind: 'delay', start: homeAt, end: homeLatest })
+
+  return {
+    blocks: [...before, ...blocks, ...after],
+    startMin,
+    endMin,
+    spanMin,
+    focusMin: Math.max(0, focusMin),
+    paidMin: workMin,
+    unpaidMin,
+    warning,
+    viewStart: leaveSafeAt,
+    viewEnd: homeLatest,
+    leaveAt,
+    leaveSafeAt,
+    homeAt,
+    homeLatest,
+  }
 }
 
 export function parseTime(v: string): number | null {
@@ -143,7 +187,7 @@ export function elapsedStats(pl: Plan, now: number, p: Pick<WorkdayParams, 'lunc
       paid += done
     }
   }
-  const next = pl.blocks.find((b) => b.kind !== 'work' && b.start > now)
+  const next = pl.blocks.find((b) => (b.kind === 'break' || b.kind === 'lunch') && b.start > now)
   return { focus, paid, next }
 }
 

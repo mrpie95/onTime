@@ -277,3 +277,13 @@ button:disabled { opacity: .5; cursor: default; }
 
 .sched summary { cursor: pointer; font-weight: 600; }
 .sched .schedule { margin-top: 10px; }
+
+/* commute */
+.sw.commute { background: #5a6b86; border-color: #5a6b86; }
+.sw.delay { background: repeating-linear-gradient(45deg, #5a6b86 0 3px, transparent 3px 6px); border-color: #5a6b86; }
+.seg-block.commute { background: #5a6b86; color: #fff; }
+.seg-block.delay { background: repeating-linear-gradient(45deg, rgba(90,107,134,.55) 0 5px, rgba(90,107,134,.15) 5px 10px); color: var(--text); }
+.stat.commute { border-top-color: #5a6b86; }
+.group .note { color: var(--muted); font-size: 12px; }
+.unit input[type='number'] { width: 76px; }
+.unit { flex-wrap: wrap; }

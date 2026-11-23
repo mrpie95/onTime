@@ -18,6 +18,10 @@ const base: WorkdayParams = {
   breakMin: 15,
   breaksPaid: true,
   breakStarts: [],
+  commuteToMin: 0,
+  commuteToVar: 0,
+  commuteHomeMin: 0,
+  commuteHomeVar: 0,
 }
 
 describe('time zones', () => {
@@ -106,6 +110,24 @@ describe('workday plan', () => {
   it('formats countdowns', () => {
     expect(fmtCountdown(83)).toBe('1h 23m')
     expect(fmtCountdown(42.5)).toBe('42m 30s')
+  })
+
+  it('adds commutes with uncertainty around the work span', () => {
+    const r = plan({ ...base, commuteToMin: 30, commuteToVar: 15, commuteHomeMin: 40, commuteHomeVar: 20 })
+    expect(r.leaveAt).toBe(r.startMin - 30)
+    expect(r.leaveSafeAt).toBe(r.startMin - 45)
+    expect(r.homeAt).toBe(r.endMin + 40)
+    expect(r.homeLatest).toBe(r.endMin + 60)
+    expect(r.blocks[0]).toMatchObject({ kind: 'delay', start: r.leaveSafeAt, end: r.leaveAt })
+    expect(r.blocks.at(-1)).toMatchObject({ kind: 'delay', end: r.homeLatest })
+    // commuting never changes the paid/work totals
+    expect(r.spanMin).toBe(plan(base).spanMin)
+  })
+
+  it('has no commute blocks by default', () => {
+    const r = plan(base)
+    expect(r.viewStart).toBe(r.startMin)
+    expect(r.viewEnd).toBe(r.endMin)
   })
 
   it('parses times', () => {
