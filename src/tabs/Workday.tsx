@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type InputHTMLAttributes } from 'react'
 import {
   fmtDuration,
   fmtMin,
@@ -25,9 +25,27 @@ const DEFAULTS: WorkdayParams = {
 
 const LABEL: Record<BlockKind, string> = { work: 'Work', break: 'Break', lunch: 'Lunch' }
 
-function num(v: string, fallback = 0) {
-  const n = parseFloat(v)
-  return Number.isFinite(n) ? Math.max(0, n) : fallback
+/** Number input that keeps what you type (e.g. "7.") instead of snapping to the parsed value. */
+function NumField({
+  value,
+  onValue,
+  ...rest
+}: { value: number; onValue: (n: number) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <input
+      {...rest}
+      type="number"
+      inputMode="decimal"
+      value={draft ?? String(value)}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        const n = parseFloat(e.target.value)
+        if (Number.isFinite(n)) onValue(Math.max(0, n))
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  )
 }
 
 export default function Workday({ h12 }: { h12: boolean }) {
@@ -90,12 +108,12 @@ export default function Workday({ h12 }: { h12: boolean }) {
 
         <div className="field">
           <label>Working hours</label>
-          <input type="number" min={0} max={24} step={0.25} value={p.workHours} onChange={(e) => set('workHours', num(e.target.value))} />
+          <NumField min={0} max={24} step={0.25} value={p.workHours} onValue={(n) => set('workHours', n)} />
         </div>
 
         <div className="field">
           <label>Lunch (min)</label>
-          <input type="number" min={0} step={5} value={p.lunchMin} onChange={(e) => set('lunchMin', num(e.target.value))} />
+          <NumField min={0} step={5} value={p.lunchMin} onValue={(n) => set('lunchMin', n)} />
         </div>
         <div className="field">
           <label>Lunch starts at</label>
@@ -115,11 +133,11 @@ export default function Workday({ h12 }: { h12: boolean }) {
 
         <div className="field">
           <label>Short breaks</label>
-          <input type="number" min={0} max={12} step={1} value={p.breakCount} onChange={(e) => set('breakCount', Math.floor(num(e.target.value)))} />
+          <NumField min={0} max={12} step={1} value={p.breakCount} onValue={(n) => set('breakCount', Math.floor(n))} />
         </div>
         <div className="field">
           <label>Break length (min)</label>
-          <input type="number" min={0} step={5} value={p.breakMin} onChange={(e) => set('breakMin', num(e.target.value))} />
+          <NumField min={0} step={5} value={p.breakMin} onValue={(n) => set('breakMin', n)} />
         </div>
         <label className="check">
           <input type="checkbox" checked={p.breaksPaid} onChange={(e) => set('breaksPaid', e.target.checked)} />
