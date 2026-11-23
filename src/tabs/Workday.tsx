@@ -61,7 +61,6 @@ export default function Workday({ h12 }: { h12: boolean }) {
 
   const r = plan(p)
   const barRef = useRef<HTMLDivElement>(null)
-  const [zoom, setZoom] = useState(1)
   const graphRef = useRef<HTMLDivElement>(null)
   const [graphW, setGraphW] = useState(800)
   useEffect(() => {
@@ -72,7 +71,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
     setGraphW(el.clientWidth)
     return () => ro.disconnect()
   }, [])
-  const snapMin = zoom >= 4 ? 1 : 5
+  const snapMin = 5
 
   function setBreakStart(i: number, v: number | null) {
     setP((prev) => {
@@ -103,9 +102,8 @@ export default function Workday({ h12 }: { h12: boolean }) {
     window.addEventListener('pointerup', up)
   }
 
-  // Ruler resolution grows with zoom: finer ticks, more labels.
   // Pixels per minute decides how dense the ruler can be while staying readable.
-  const ppm = (graphW * zoom) / Math.max(r.spanMin, 1)
+  const ppm = graphW / Math.max(r.spanMin, 1)
   const minorStep = [5, 15, 30, 60].find((st) => st * ppm >= 7) ?? 60
   // Labels: hours always; minute labels (:15, :30…) at the finest step that fits.
   const minuteLabelStep = [5, 15, 30].find((st) => st * ppm >= 15) ?? 0
@@ -263,18 +261,8 @@ export default function Workday({ h12 }: { h12: boolean }) {
 
       <section className="card">
         <h2>Your day</h2>
-        <div className="zoom">
-          <span className="muted">Zoom</span>
-          <div className="seg">
-            {[1, 2, 4, 8].map((z) => (
-              <button key={z} aria-pressed={zoom === z} onClick={() => setZoom(z)}>
-                {z === 1 ? 'Fit' : `${z}×`}
-              </button>
-            ))}
-          </div>
-        </div>
         <div className="graph" ref={graphRef}>
-          <div className="graph-in" style={{ width: `${zoom * 100}%` }}>
+          <div className="graph-in">
             <div className="ruler" aria-hidden="true">
               {ticks.map((t) => (
                 <div
@@ -288,7 +276,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
             </div>
             <div className="bar" ref={barRef} role="img" aria-label="Day schedule">
               {r.blocks.map((b, i) => {
-                const wide = ((b.end - b.start) / total) * zoom
+                const wide = ((b.end - b.start) / total)
                 return (
                   <div
                     key={i}
