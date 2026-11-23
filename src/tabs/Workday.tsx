@@ -1,10 +1,11 @@
-import { useEffect, useState, type InputHTMLAttributes } from 'react'
+import { useEffect, useRef, useState, type InputHTMLAttributes, type PointerEvent as RPointerEvent } from 'react'
 import {
   fmtDuration,
   fmtMin,
   parseTime,
   plan,
   toTimeInput,
+  type Block,
   type BlockKind,
   type WorkdayParams,
 } from '../lib/workday'
@@ -21,6 +22,7 @@ const DEFAULTS: WorkdayParams = {
   breakCount: 2,
   breakMin: 15,
   breaksPaid: true,
+  breakStarts: [],
 }
 
 const LABEL: Record<BlockKind, string> = { work: 'Work', break: 'Break', lunch: 'Lunch' }
@@ -59,6 +61,42 @@ export default function Workday({ h12 }: { h12: boolean }) {
   }, [])
 
   const r = plan(p)
+  const barRef = useRef<HTMLDivElement>(null)
+
+  function setBreakStart(i: number, v: number | null) {
+    setP((prev) => {
+      const arr = [...(prev.breakStarts ?? [])]
+      while (arr.length <= i) arr.push(null)
+      arr[i] = v
+      return { ...prev, breakStarts: arr }
+    })
+  }
+
+  function startDrag(e: RPointerEvent, b: Block) {
+    if (b.kind === 'work' || !barRef.current) return
+    e.preventDefault()
+    const width = barRef.current.getBoundingClientRect().width
+    const x0 = e.clientX
+    const dur = b.end - b.start
+    const move = (ev: PointerEvent) => {
+      const raw = b.start + ((ev.clientX - x0) / width) * r.spanMin
+      const ns = Math.min(r.endMin - dur, Math.max(r.startMin, Math.round(raw / 5) * 5))
+      if (b.kind === 'lunch') setP((prev) => ({ ...prev, lunchStartMin: ns }))
+      else setBreakStart(b.idx!, ns)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  const firstHour = Math.ceil(r.startMin / 60)
+  const lastHour = Math.floor(r.endMin / 60)
+  const tickStep = r.spanMin > 600 ? 2 : 1
+  const ticks: number[] = []
+  for (let h = firstHour; h <= lastHour; h += tickStep) ticks.push(h * 60)
   const total = Math.max(r.spanMin, 1)
   const current = r.blocks.find((b) => nowMin >= b.start && nowMin < b.end)
   const started = nowMin >= r.startMin
@@ -144,6 +182,34 @@ export default function Workday({ h12 }: { h12: boolean }) {
           Breaks are paid
         </label>
 
+        {Array.from({ length: p.breakCount }, (_, i) => {
+          const blk = r.blocks.find((b) => b.kind === 'break' && b.idx === i)
+          const custom = p.breakStarts?.[i] != null
+          return (
+            <div className="field" key={i}>
+              <label>
+                Break {i + 1} starts{' '}
+                {custom && (
+                  <button className="link" onClick={() => setBreakStart(i, null)}>
+                    auto
+                  </button>
+                )}
+              </label>
+              <input
+                type="time"
+                value={blk ? toTimeInput(blk.start) : ''}
+                onChange={(e) => {
+                  const m = parseTime(e.target.value)
+                  if (m === null) return
+                  // keep the same day as the plan (handles plans running past midnight)
+                  const base = Math.floor(r.startMin / 1440) * 1440
+                  setBreakStart(i, base + m + (base + m < r.startMin ? 1440 : 0))
+                }}
+              />
+            </div>
+          )
+        })}
+
         <button className="link reset" onClick={() => setP(DEFAULTS)}>
           Reset to defaults
         </button>
@@ -180,11 +246,19 @@ export default function Workday({ h12 }: { h12: boolean }) {
 
       <section className="card">
         <h2>Your day</h2>
-        <div className="bar" role="img" aria-label="Day schedule">
+        <div className="ruler" aria-hidden="true">
+          {ticks.map((m) => (
+            <div key={m} className="tick" style={{ left: `${((m - r.startMin) / total) * 100}%` }}>
+              <span>{fmtMin(m, h12)}</span>
+            </div>
+          ))}
+        </div>
+        <div className="bar" ref={barRef} role="img" aria-label="Day schedule">
           {r.blocks.map((b, i) => (
             <div
               key={i}
-              className={`seg-block ${b.kind}`}
+              className={`seg-block ${b.kind}${b.kind !== 'work' ? ' drag' : ''}`}
+              onPointerDown={(e) => startDrag(e, b)}
               style={{ flexGrow: b.end - b.start }}
               title={`${LABEL[b.kind]} ${fmtMin(b.start, h12)}–${fmtMin(b.end, h12)}`}
             >
@@ -201,6 +275,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
           </p>
         )}
 
+        <p className="muted hint">Drag a break or lunch on the bar to move it, or set its time above.</p>
         <ol className="schedule">
           {r.blocks.map((b, i) => (
             <li key={i} className={b.kind + (current === b ? ' active' : '')}>

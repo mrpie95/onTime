@@ -13,6 +13,7 @@ const base: WorkdayParams = {
   breakCount: 2,
   breakMin: 15,
   breaksPaid: true,
+  breakStarts: [],
 }
 
 describe('time zones', () => {
@@ -77,7 +78,14 @@ describe('workday plan', () => {
   it('places lunch at the requested clock time', () => {
     const r = plan({ ...base, lunchStartMin: 13 * 60 })
     const lunch = r.blocks.find((b) => b.kind === 'lunch')!
-    expect(Math.abs(lunch.start - 780)).toBeLessThanOrEqual(5)
+    expect(lunch.start).toBe(780)
+  })
+
+  it('places a moved break at its chosen time', () => {
+    const r = plan({ ...base, breakStarts: [600, null] })
+    const b = r.blocks.find((x) => x.kind === 'break' && x.idx === 0)!
+    expect(b.start).toBe(600)
+    expect(r.blocks.at(-1)!.end).toBe(r.endMin)
   })
 
   it('parses times', () => {

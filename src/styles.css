@@ -135,8 +135,8 @@ button.link:hover { text-decoration: underline; }
 .stats { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; color: var(--muted); }
 .stats b { color: var(--text); }
 
-.bar { position: relative; display: flex; height: 44px; border-radius: 10px; overflow: hidden; gap: 2px; }
-.seg-block { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 600; min-width: 4px; }
+.bar { position: relative; display: flex; height: 44px; border-radius: 10px; overflow: hidden; touch-action: none; }
+.seg-block { border-right: 2px solid var(--card); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 600; min-width: 4px; }
 .seg-block.work { background: var(--work); color: var(--accent-text); }
 .seg-block.break { background: var(--break); color: #1b1608; }
 .seg-block.lunch { background: var(--lunch); color: #1b0d05; }
@@ -156,3 +156,10 @@ button.link:hover { text-decoration: underline; }
   .schedule li { grid-template-columns: 1fr auto; }
   .schedule .what { grid-row: 2; grid-column: 1; }
 }
+
+.seg-block.drag { cursor: grab; user-select: none; }
+.seg-block.drag:active { cursor: grabbing; }
+.ruler { position: relative; height: 26px; margin: 0 0 4px; border-bottom: 1px solid var(--line); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tick { position: absolute; bottom: 0; height: 100%; border-left: 1px solid var(--line); }
+.tick span { position: absolute; top: 0; left: 4px; white-space: nowrap; }
+.hint { font-size: 12px; margin: 8px 0 0; }

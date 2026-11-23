@@ -12,12 +12,16 @@ export interface WorkdayParams {
   breakCount: number
   breakMin: number
   breaksPaid: boolean
+  /** per-break clock start overrides (minutes from midnight); null/missing = auto-spaced */
+  breakStarts: (number | null)[]
 }
 
 export type BlockKind = 'work' | 'break' | 'lunch'
 
 export interface Block {
   kind: BlockKind
+  /** index of the break, for kind === 'break' */
+  idx?: number
   /** minutes from midnight of the start day; may exceed 1440 or be negative */
   start: number
   end: number
@@ -53,44 +57,27 @@ export function plan(p: WorkdayParams): Plan {
   let warning: string | undefined
   if (focusMin < 0) warning = 'Breaks and lunch are longer than the working day.'
 
-  const focus = Math.max(0, focusMin)
-  const events: { at: number; kind: 'break' | 'lunch'; dur: number }[] = []
-  const breakAts: number[] = []
-  for (let i = 1; i <= breakCount; i++) breakAts.push(snap((focus * i) / (breakCount + 1)))
-  for (const at of breakAts) events.push({ at, kind: 'break', dur: breakMin })
-  if (lunch > 0) {
-    // Choose the focus offset whose resulting clock start is closest to the requested lunch time.
-    let best = 0
-    let bestDiff = Infinity
-    for (let f = 0; f <= focus; f += 5) {
-      const clock = startMin + f + breakAts.filter((a) => a < f).length * breakMin
-      const diff = Math.abs(clock - p.lunchStartMin)
-      if (diff < bestDiff) {
-        bestDiff = diff
-        best = f
-      }
-    }
-    events.push({ at: best, kind: 'lunch', dur: lunch })
+  const events: { kind: 'break' | 'lunch'; idx?: number; target: number; dur: number }[] = []
+  for (let i = 0; i < breakCount; i++) {
+    const auto = snap(startMin + (spanMin * (i + 1)) / (breakCount + 1) - breakMin / 2)
+    events.push({ kind: 'break', idx: i, target: p.breakStarts?.[i] ?? auto, dur: breakMin })
   }
-  events.sort((a, b) => a.at - b.at || (a.kind === 'lunch' ? -1 : 1))
+  if (lunch > 0) events.push({ kind: 'lunch', target: p.lunchStartMin, dur: lunch })
+  events.sort((a, b) => a.target - b.target)
 
+  // Place every break/lunch at its clock time (pushed later if it would overlap the previous one).
   const blocks: Block[] = []
   let t = startMin
-  let f = 0
   for (const e of events) {
-    if (e.at > f) {
-      blocks.push({ kind: 'work', start: t, end: t + (e.at - f) })
-      t += e.at - f
-      f = e.at
-    }
-    if (e.dur > 0) {
-      blocks.push({ kind: e.kind, start: t, end: t + e.dur })
-      t += e.dur
-    }
+    if (e.dur <= 0) continue
+    const s = Math.max(t, Math.min(e.target, endMin - e.dur))
+    if (s > t) blocks.push({ kind: 'work', start: t, end: s })
+    blocks.push({ kind: e.kind, idx: e.idx, start: s, end: s + e.dur })
+    t = s + e.dur
   }
-  if (f < focus) blocks.push({ kind: 'work', start: t, end: t + (focus - f) })
+  if (t < endMin) blocks.push({ kind: 'work', start: t, end: endMin })
 
-  return { blocks, startMin, endMin, spanMin, focusMin: focus, paidMin: workMin, unpaidMin, warning }
+  return { blocks, startMin, endMin, spanMin, focusMin: Math.max(0, focusMin), paidMin: workMin, unpaidMin, warning }
 }
 
 export function parseTime(v: string): number | null {
