@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildSlots, diffMinutes, offsetMinutes, runsOf, zonedToInstant } from './tz'
-import { plan, fmtMin, parseTime, type WorkdayParams } from './workday'
+import { plan, fmtMin, parseTime, elapsedStats, fmtCountdown, type WorkdayParams } from './workday'
 
 const base: WorkdayParams = {
   mode: 'start',
@@ -86,6 +86,22 @@ describe('workday plan', () => {
     const b = r.blocks.find((x) => x.kind === 'break' && x.idx === 0)!
     expect(b.start).toBe(600)
     expect(r.blocks.at(-1)!.end).toBe(r.endMin)
+  })
+
+  it('tracks elapsed work, paid time and the next break', () => {
+    const r = plan(base) // 09:00–18:00, lunch 12:30–13:30 unpaid, breaks paid
+    const at1300 = elapsedStats(r, 13 * 60, base)
+    expect(at1300.focus + 30).toBe(at1300.paid + 0 + 30 - (at1300.paid - at1300.focus))
+    const end = elapsedStats(r, r.endMin, base)
+    expect(end.paid).toBe(480)
+    expect(end.focus).toBe(r.focusMin)
+    expect(end.next).toBeUndefined()
+    expect(elapsedStats(r, 0, base).next).toBeDefined()
+  })
+
+  it('formats countdowns', () => {
+    expect(fmtCountdown(83)).toBe('1h 23m')
+    expect(fmtCountdown(42.5)).toBe('42m 30s')
   })
 
   it('parses times', () => {

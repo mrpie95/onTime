@@ -232,3 +232,30 @@ button.link:hover { text-decoration: underline; }
 
 /* blocks are positioned by time so they line up exactly with the ruler */
 .bar .seg-block { position: absolute; top: 0; bottom: 0; border-right: 0; box-shadow: inset -2px 0 0 var(--card); justify-content: center; }
+
+/* profiles + lock */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; }
+.tb-profile { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tb-profile label { font-size: 12px; color: var(--muted); }
+.tb-profile select { min-width: 170px; }
+.dirty { font-size: 11px; background: var(--ok-bg); color: var(--text); border: 1px solid var(--ok); padding: 1px 7px; border-radius: 999px; }
+.tb-save { display: flex; gap: 6px; margin-left: auto; }
+.tb-save input { width: 210px; }
+.toolbar > button:last-of-type { margin-left: 0; }
+.tb-sum { flex-basis: 100%; font-size: 13px; }
+button:disabled { opacity: .5; cursor: default; }
+
+/* live cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; border-top: 4px solid var(--line); }
+.stat.main { grid-column: span 2; border-top-color: var(--accent); }
+.stat.work { border-top-color: var(--work); }
+.stat.break { border-top-color: var(--break); }
+.stat.lunch { border-top-color: var(--lunch); }
+.stat .k { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.stat strong { font-size: 26px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.stat.main strong { font-size: 40px; }
+.stat .s { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meter { height: 6px; background: var(--bg); border-radius: 99px; overflow: hidden; margin-top: 6px; }
+.meter i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .5s linear; }
+@media (max-width: 640px) { .stat.main { grid-column: 1 / -1; } .tb-save { margin-left: 0; width: 100%; } .tb-save input { flex: 1; width: auto; } }

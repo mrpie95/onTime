@@ -121,3 +121,38 @@ export function fmtDuration(min: number): string {
   if (m === 0) return `${h}h`
   return `${h}h ${m}m`
 }
+
+export interface ElapsedStats {
+  /** minutes of heads-down work done so far */
+  focus: number
+  /** minutes of paid time done so far */
+  paid: number
+  /** next break/lunch that has not started yet */
+  next?: Block
+}
+
+export function elapsedStats(pl: Plan, now: number, p: Pick<WorkdayParams, 'lunchPaid' | 'breaksPaid'>): ElapsedStats {
+  let focus = 0
+  let paid = 0
+  for (const b of pl.blocks) {
+    const done = Math.max(0, Math.min(now, b.end) - b.start)
+    if (b.kind === 'work') {
+      focus += done
+      paid += done
+    } else if ((b.kind === 'lunch' && p.lunchPaid) || (b.kind === 'break' && p.breaksPaid)) {
+      paid += done
+    }
+  }
+  const next = pl.blocks.find((b) => b.kind !== 'work' && b.start > now)
+  return { focus, paid, next }
+}
+
+/** "1h 23m" above an hour, "42m 07s" below. */
+export function fmtCountdown(min: number): string {
+  const secs = Math.max(0, Math.round(min * 60))
+  const h = Math.floor(secs / 3600)
+  const m = Math.floor((secs % 3600) / 60)
+  const s = secs % 60
+  if (h > 0) return `${h}h ${m}m`
+  return `${m}m ${String(s).padStart(2, '0')}s`
+}

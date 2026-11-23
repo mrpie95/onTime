@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type PointerEvent as RPointerEvent } from 'react'
 import {
+  elapsedStats,
+  fmtCountdown,
   fmtDuration,
   fmtMin,
   plan,
@@ -22,6 +24,16 @@ const DEFAULTS: WorkdayParams = {
   breakMin: 15,
   breaksPaid: true,
   breakStarts: [],
+}
+
+interface Profile {
+  id: string
+  name: string
+  params: WorkdayParams
+}
+interface ProfileStore {
+  profiles: Profile[]
+  activeId: string | null
 }
 
 const LABEL: Record<BlockKind, string> = { work: 'Work', break: 'Break', lunch: 'Lunch' }
@@ -55,9 +67,37 @@ export default function Workday({ h12 }: { h12: boolean }) {
 
   const [nowMin, setNowMin] = useState(() => minutesNow())
   useEffect(() => {
-    const id = setInterval(() => setNowMin(minutesNow()), 15000)
+    const id = setInterval(() => setNowMin(minutesNow()), 1000)
     return () => clearInterval(id)
   }, [])
+
+  // Saved profiles
+  const [store, setStore] = useStored<ProfileStore>('workday-profiles', { profiles: [], activeId: null })
+  const [locked, setLocked] = useStored<boolean>('workday-locked', false)
+  const [newName, setNewName] = useState('')
+  const active = store.profiles.find((x) => x.id === store.activeId)
+  const dirty = !!active && JSON.stringify(active.params) !== JSON.stringify(p)
+
+  function loadProfile(id: string) {
+    const prof = store.profiles.find((x) => x.id === id)
+    if (prof) setP({ ...DEFAULTS, ...prof.params })
+    setStore({ ...store, activeId: prof ? prof.id : null })
+  }
+  function saveNew() {
+    const name = newName.trim()
+    if (!name) return
+    const id = Date.now().toString(36)
+    setStore({ profiles: [...store.profiles, { id, name, params: p }], activeId: id })
+    setNewName('')
+  }
+  function updateActive() {
+    if (!active) return
+    setStore({ ...store, profiles: store.profiles.map((x) => (x.id === active.id ? { ...x, params: p } : x)) })
+  }
+  function deleteActive() {
+    if (!active || !window.confirm(`Delete profile “${active.name}”?`)) return
+    setStore({ profiles: store.profiles.filter((x) => x.id !== active.id), activeId: null })
+  }
 
   const r = plan(p)
   const barRef = useRef<HTMLDivElement>(null)
@@ -116,9 +156,57 @@ export default function Workday({ h12 }: { h12: boolean }) {
   const started = nowMin >= r.startMin
   const finished = nowMin >= r.endMin
   const progress = Math.min(1, Math.max(0, (nowMin - r.startMin) / total))
+  const stats = elapsedStats(r, nowMin, p)
+  const remaining = r.endMin - nowMin
 
   return (
     <div className="stack">
+      <section className="card toolbar">
+        <div className="tb-profile">
+          <label htmlFor="prof">Profile</label>
+          <select id="prof" value={store.activeId ?? ''} onChange={(e) => loadProfile(e.target.value)}>
+            <option value="">{store.profiles.length ? 'Unsaved settings' : 'No saved profiles yet'}</option>
+            {store.profiles.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+          {dirty && <span className="dirty">modified</span>}
+          {active && (
+            <>
+              <button onClick={updateActive} disabled={!dirty}>
+                Save changes
+              </button>
+              <button className="link" onClick={deleteActive}>
+                Delete
+              </button>
+            </>
+          )}
+        </div>
+        {!locked && (
+          <form
+            className="tb-save"
+            onSubmit={(e) => {
+              e.preventDefault()
+              saveNew()
+            }}
+          >
+            <input placeholder="Name this setup, e.g. Office day" value={newName} onChange={(e) => setNewName(e.target.value)} />
+            <button disabled={!newName.trim()}>Save as new profile</button>
+          </form>
+        )}
+        <button className={locked ? '' : 'primary'} onClick={() => setLocked(!locked)}>
+          {locked ? '✎ Edit settings' : '🔒 Lock in'}
+        </button>
+        {locked && (
+          <div className="tb-sum muted">
+            {fmtMin(r.startMin, h12)} → {fmtMin(r.endMin, h12)} · {fmtDuration(r.paidMin)} paid · lunch {p.lunchMin ? fmtDuration(p.lunchMin) : 'none'} · {p.breakCount}× {fmtDuration(p.breakMin)} breaks
+          </div>
+        )}
+      </section>
+
+      {!locked && (
       <section className="groups">
         <fieldset className="group">
           <legend>1 · Workday</legend>
@@ -229,7 +317,9 @@ export default function Workday({ h12 }: { h12: boolean }) {
           Reset everything to defaults
         </button>
       </section>
+      )}
 
+      {!locked && (
       <section className="card summary">
         <div className="big">
           <div>
@@ -257,6 +347,55 @@ export default function Workday({ h12 }: { h12: boolean }) {
           </span>
         </div>
         {r.warning && <p className="error">{r.warning}</p>}
+      </section>
+      )}
+
+      <section className="cards">
+        <div className="stat main">
+          <span className="k">{!started ? 'Starts in' : finished ? 'Day complete' : 'Time remaining'}</span>
+          <strong>{!started ? fmtCountdown(r.startMin - nowMin) : finished ? '🎉 Done' : fmtCountdown(remaining)}</strong>
+          <span className="s">Finish at {fmtMin(r.endMin, h12)}</span>
+          <div className="meter">
+            <i style={{ width: `${progress * 100}%` }} />
+          </div>
+          <span className="s">{Math.round(progress * 100)}% of the day</span>
+        </div>
+        <div className={`stat ${current?.kind ?? ''}`}>
+          <span className="k">Right now</span>
+          <strong>{!started ? 'Not started' : finished || !current ? 'Finished' : LABEL[current.kind]}</strong>
+          <span className="s">
+            {started && !finished && current
+              ? `until ${fmtMin(current.end, h12)} · ${fmtCountdown(current.end - nowMin)} left`
+              : !started
+                ? `starts ${fmtMin(r.startMin, h12)}`
+                : 'see you tomorrow'}
+          </span>
+        </div>
+        <div className="stat">
+          <span className="k">Next break</span>
+          <strong>{stats.next ? `in ${fmtCountdown(stats.next.start - nowMin)}` : 'None left'}</strong>
+          <span className="s">
+            {stats.next
+              ? `${LABEL[stats.next.kind]}${stats.next.kind === 'break' ? ` ${stats.next.idx! + 1}` : ''} at ${fmtMin(stats.next.start, h12)} (${fmtDuration(stats.next.end - stats.next.start)})`
+              : 'no more breaks today'}
+          </span>
+        </div>
+        <div className="stat">
+          <span className="k">Heads-down done</span>
+          <strong>{fmtDuration(stats.focus)}</strong>
+          <span className="s">of {fmtDuration(r.focusMin)}</span>
+          <div className="meter">
+            <i style={{ width: `${Math.min(100, (stats.focus / Math.max(r.focusMin, 1)) * 100)}%` }} />
+          </div>
+        </div>
+        <div className="stat">
+          <span className="k">Paid so far</span>
+          <strong>{fmtDuration(stats.paid)}</strong>
+          <span className="s">of {fmtDuration(r.paidMin)} · {fmtDuration(Math.max(0, r.paidMin - stats.paid))} to go</span>
+          <div className="meter">
+            <i style={{ width: `${Math.min(100, (stats.paid / Math.max(r.paidMin, 1)) * 100)}%` }} />
+          </div>
+        </div>
       </section>
 
       <section className="card">
@@ -299,13 +438,6 @@ export default function Workday({ h12 }: { h12: boolean }) {
           </div>
         </div>
 
-        {started && !finished && current && (
-          <p className="nowline">
-            Right now: <b>{LABEL[current.kind]}</b> until {fmtMin(current.end, h12)} (
-            {fmtDuration(current.end - nowMin)} left) · day ends in {fmtDuration(r.endMin - nowMin)}
-          </p>
-        )}
-
         <p className="muted hint">Drag a break or lunch on the bar to move it, or set its time above.</p>
         <ol className="schedule">
           {r.blocks.map((b, i) => (
@@ -327,5 +459,5 @@ export default function Workday({ h12 }: { h12: boolean }) {
 
 function minutesNow() {
   const d = new Date()
-  return d.getHours() * 60 + d.getMinutes()
+  return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60
 }
