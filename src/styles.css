@@ -108,9 +108,7 @@ button.link:hover { text-decoration: underline; }
   border: 1px solid transparent; border-radius: 6px; padding: 0; font-size: 12px; font-variant-numeric: tabular-nums;
   display: flex; align-items: center; justify-content: center; color: var(--text);
 }
-.cell.ideal { background: var(--ideal-bg); border-color: var(--ideal); }
-.cell.ok { background: var(--ok-bg); border-color: transparent; }
-.cell.night { background: var(--night-bg); color: var(--muted); }
+.cell.night { color: var(--muted); }
 .cell.midnight { box-shadow: -2px 0 0 0 var(--text); }
 .cell:hover { filter: brightness(0.95); }
 
