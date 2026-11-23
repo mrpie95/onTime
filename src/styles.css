@@ -287,3 +287,5 @@ button:disabled { opacity: .5; cursor: default; }
 .group .note { color: var(--muted); font-size: 12px; }
 .unit input[type='number'] { width: 76px; }
 .unit { flex-wrap: wrap; }
+
+.bar { background: repeating-linear-gradient(90deg, var(--bg) 0 6px, transparent 6px 12px), var(--bg); }

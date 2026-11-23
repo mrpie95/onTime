@@ -40,6 +40,8 @@ interface ProfileStore {
   activeId: string | null
 }
 
+const VIEW_PAD = 60
+
 const LABEL: Record<BlockKind, string> = { work: 'Work', break: 'Break', lunch: 'Lunch', commute: 'Commute', delay: 'Possible delay' }
 
 /** Number input that keeps what you type (e.g. "7.") instead of snapping to the parsed value. */
@@ -149,13 +151,16 @@ export default function Workday({ h12 }: { h12: boolean }) {
   }
 
   // Pixels per minute decides how dense the ruler can be while staying readable.
-  const viewSpan = Math.max(r.viewEnd - r.viewStart, 1)
+  // Show an hour of empty timeline either side of the commutes for context.
+  const viewStart = r.viewStart - VIEW_PAD
+  const viewEnd = r.viewEnd + VIEW_PAD
+  const viewSpan = viewEnd - viewStart
   const ppm = graphW / viewSpan
   const minorStep = [5, 15, 30, 60].find((st) => st * ppm >= 7) ?? 60
   // Labels: hours always; minute labels (:15, :30…) at the finest step that fits.
   const minuteLabelStep = [5, 15, 30].find((st) => st * ppm >= 15) ?? 0
   const ticks: { m: number; major: boolean }[] = []
-  for (let m = Math.ceil(r.viewStart / minorStep) * minorStep; m <= r.viewEnd; m += minorStep) {
+  for (let m = Math.ceil(viewStart / minorStep) * minorStep; m <= viewEnd; m += minorStep) {
     ticks.push({ m, major: m % 60 === 0 || (minuteLabelStep > 0 && m % minuteLabelStep === 0) })
   }
   const total = viewSpan
@@ -223,7 +228,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
                 <div
                   key={t.m}
                   className={`tick${t.major ? ' major' : ''}${t.m % 60 === 0 ? ' hour' : ''}`}
-                  style={{ left: `${((t.m - r.viewStart) / total) * 100}%` }}
+                  style={{ left: `${((t.m - viewStart) / total) * 100}%` }}
                 >
                   {t.major && <span>{t.m % 60 === 0 ? fmtMin(t.m, h12) : ':' + String(((t.m % 60) + 60) % 60).padStart(2, '0')}</span>}
                 </div>
@@ -237,7 +242,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
                     key={i}
                     className={`seg-block ${b.kind}${b.kind !== 'work' ? ' drag' : ''}`}
                     onPointerDown={(e) => startDrag(e, b)}
-                    style={{ left: `${((b.start - r.viewStart) / total) * 100}%`, width: `${((b.end - b.start) / total) * 100}%` }}
+                    style={{ left: `${((b.start - viewStart) / total) * 100}%`, width: `${((b.end - b.start) / total) * 100}%` }}
                     title={`${LABEL[b.kind]} ${fmtMin(b.start, h12)}–${fmtMin(b.end, h12)}`}
                   >
                     {wide >= 0.06 && <span>{LABEL[b.kind]}</span>}
@@ -249,7 +254,7 @@ export default function Workday({ h12 }: { h12: boolean }) {
                   </div>
                 )
               })}
-              {started && !finished && <div className="now" style={{ left: `${((nowMin - r.viewStart) / total) * 100}%` }} />}
+              {started && !finished && <div className="now" style={{ left: `${((nowMin - viewStart) / total) * 100}%` }} />}
             </div>
           </div>
         </div>
