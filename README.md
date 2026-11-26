@@ -7,6 +7,8 @@ A small web app for everything to do with time. Two tools so far:
 
 Settings are saved in `localStorage`. There's a 12/24-hour toggle in the header.
 
+**Live:** https://mrpie95.github.io/onTime/ (every push to `main` is tested, built and deployed by `.github/workflows/deploy.yml`).
+
 ## Develop
 
 ```bash
